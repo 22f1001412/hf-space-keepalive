@@ -1,0 +1,40 @@
+name: Keep HF Space Awake
+
+on:
+  schedule:
+    - cron: "0 */12 * * *"   
+  workflow_dispatch:          
+
+jobs:
+  ping-space:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check & Wake Space via HF API + Ping Direct Runtime URL
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          SPACE_ID: "22f1001412/surfaceguard-segformer-22f1001412"
+          DIRECT_URL: "https://22f1001412-surfaceguard-segformer-22f1001412.hf.space"
+        run: |
+          pip install -q huggingface_hub
+          python - << 'EOF'
+          import os, time, urllib.request
+          from huggingface_hub import HfApi
+
+          api = HfApi(token=os.environ["HF_TOKEN"])
+          space_id = os.environ["SPACE_ID"]
+          runtime = api.get_space_runtime(space_id)
+          print(f"Current Space stage: {runtime.stage}")
+
+          if runtime.stage in ("SLEEPING", "PAUSED", "STOPPED"):
+              print("Space is sleeping/paused — waking via HF API...")
+              api.restart_space(space_id)
+              time.sleep(30)
+
+          req = urllib.request.Request(
+              os.environ["DIRECT_URL"],
+              headers={"User-Agent": "SurfaceGuard-KeepAlive/1.0"},
+          )
+          with urllib.request.urlopen(req, timeout=60) as resp:
+              print(f"Direct runtime URL HTTP status: {resp.status}")
+              assert resp.status == 200
+          EOF
